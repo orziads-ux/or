@@ -111,7 +111,7 @@ export const products: Product[] = [
     name: 'AURELIA',
     nameAr: 'أوريليا - تصميم راقي',
     slug: 'aurelia-bracelet',
-    price: 720,
+    price: 820,
     collection: 'bracelets',
     image: '/aurelia.webp',
     images: ['/aurelia.webp', '/aurelia1.webp', '/package.webp'],

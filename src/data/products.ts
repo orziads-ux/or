@@ -138,7 +138,7 @@ export const products: Product[] = [
     name: 'SOLÉA',
     nameAr: 'سوليا - تصميم أنثوي',
     slug: 'solea-bracelet',
-    price: 480,
+    price: 530,
     collection: 'bracelets',
     image: '/solea.webp',
     images: ['/solea.webp', '/solea1.webp', '/package.webp'],

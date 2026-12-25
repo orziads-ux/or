@@ -192,7 +192,7 @@ export const products: Product[] = [
     name: 'VERA',
     nameAr: 'فيرا - تصميم أنيق',
     slug: 'vera-bracelet',
-    price: 420,
+    price: 480,
     collection: 'bracelets',
     image: '/vera.webp',
     images: ['/vera.webp', '/vera1.webp', '/package.webp'],

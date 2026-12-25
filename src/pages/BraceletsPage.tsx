@@ -1,0 +1,882 @@
+import { useRef, useState, useEffect, useCallback } from 'react';
+import { Star, Home } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import { products } from '../data/products';
+import { Product } from '../types/product';
+import WhatsAppButton from '../components/WhatsAppButton';
+import StoryModal, { StoryGroup } from '../components/StoryModal';
+
+/* ---------- Cart Utilities ---------- */
+
+const CART_STORAGE_KEY = 'orzi_cart';
+
+interface CartItem {
+  id: string;
+  name: string;
+  price: number;
+  image: string;
+  quantity: number;
+}
+
+function loadCart(): CartItem[] {
+  try {
+    const raw = localStorage.getItem(CART_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as CartItem[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCart(items: CartItem[]) {
+  localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items));
+}
+
+function getCartTotals(items: CartItem[]): { count: number; total: number } {
+  return items.reduce(
+    (acc, item) => ({
+      count: acc.count + item.quantity,
+      total: acc.total + item.price * item.quantity,
+    }),
+    { count: 0, total: 0 }
+  );
+}
+
+/* ---------- Bracelet Section ---------- */
+
+function BraceletSection({
+  product,
+  index,
+  onAddToCart,
+}: {
+  product: Product;
+  index: number;
+  onAddToCart: (product: Product) => void;
+}) {
+  const [activeImage, setActiveImage] = useState(0);
+  const [fading, setFading] = useState(false);
+  const [added, setAdded] = useState(false);
+  const sectionRef = useRef<HTMLDivElement>(null);
+  const viewedRef = useRef(false);
+
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.5 && !viewedRef.current) {
+            viewedRef.current = true;
+            const sessionId = `${product.id}:viewed`;
+            try {
+              if (sessionStorage.getItem(sessionId)) {
+                observer.disconnect();
+                return;
+              }
+              sessionStorage.setItem(sessionId, '1');
+            } catch {
+              /* storage unavailable — fall through and fire once via viewedRef */
+            }
+            if (typeof window !== 'undefined' && window.fbq) {
+              window.fbq('track', 'ViewContent', {
+                content_ids: [product.id],
+                content_type: 'product',
+                content_name: product.name,
+                currency: 'EGP',
+                value: product.price,
+              });
+            }
+            if (typeof window !== 'undefined' && window.ttq) {
+              window.ttq.track('ViewContent', {
+                content_id: product.id,
+                content_name: product.name,
+                content_type: 'product',
+                currency: 'EGP',
+                value: product.price,
+              });
+            }
+            observer.disconnect();
+          }
+        }
+      },
+      { threshold: 0.5 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [product.id, product.name, product.price]);
+
+  const handleThumb = (i: number) => {
+    if (i === activeImage) return;
+    setFading(true);
+    setTimeout(() => {
+      setActiveImage(i);
+      setFading(false);
+    }, 150);
+  };
+
+  const handleAddToCart = () => {
+    onAddToCart(product);
+    setAdded(true);
+    setTimeout(() => setAdded(false), 1800);
+  };
+
+  const isReversed = index % 2 === 1;
+  const isVitrine = product.name === 'AURELIA';
+
+  return (
+    <div ref={sectionRef}>
+      <div
+        className={`grid grid-cols-1 md:grid-cols-2 gap-12 md:gap-20 items-center ${
+          isReversed ? 'md:grid-flow-col-dense' : ''
+        } ${isVitrine ? 'md:gap-28' : ''}`}
+        style={
+          isVitrine
+            ? {
+                border: '1px solid rgba(201, 169, 79, 0.45)',
+                borderRadius: '6px',
+                padding: '40px 28px',
+                boxShadow:
+                  '0 16px 48px rgba(36, 50, 71, 0.12), 0 4px 16px rgba(36, 50, 71, 0.08)',
+                background:
+                  'linear-gradient(160deg, rgba(255,255,255,0.5) 0%, rgba(231,221,204,0.15) 100%)',
+              }
+            : undefined
+        }
+      >
+        <div
+          className={`group relative overflow-hidden rounded-sm ${isReversed ? 'md:col-start-2' : ''}`}
+          style={{
+            aspectRatio: '4/5',
+            ...(isVitrine
+              ? { border: '1px solid rgba(201, 169, 79, 0.5)', borderRadius: '4px' }
+              : {}),
+          }}
+        >
+          <img
+            src={product.images[activeImage]}
+            alt={product.name}
+            className={`w-full h-full object-cover ${
+              isVitrine
+                ? 'transition-transform duration-[1200ms] ease-out group-hover:scale-110'
+                : 'transition-transform duration-700 group-hover:scale-105'
+            }`}
+            style={{
+              opacity: fading ? 0 : 1,
+              transition: isVitrine
+                ? 'opacity 0.3s ease, transform 1.2s cubic-bezier(0.22, 1, 0.36, 1)'
+                : 'opacity 0.3s ease, transform 0.7s ease',
+            }}
+          />
+          <div className="absolute inset-0 bg-[#243247] opacity-0 group-hover:opacity-5 transition-opacity duration-500" />
+          {product.isNew && (
+            <div
+              className="absolute top-4 right-4 md:top-6 md:right-6"
+              style={{
+                animation: 'fadeSlideIn 0.6s ease-out forwards',
+              }}
+            >
+              <span
+                style={
+                  isVitrine
+                    ? {
+                        fontFamily: "'Cinzel', serif",
+                        fontSize: '0.6rem',
+                        letterSpacing: '0.25em',
+                        textTransform: 'uppercase',
+                        padding: '8px 16px',
+                        background: 'linear-gradient(135deg, #243247 0%, #1a2b3c 100%)',
+                        color: '#c9a94f',
+                        border: '1px solid rgba(201,169,79,0.6)',
+                        boxShadow:
+                          '0 4px 16px rgba(36,50,71,0.3), inset 0 1px 0 rgba(201,169,79,0.2)',
+                        backdropFilter: 'blur(4px)',
+                        transition: 'transform 0.3s ease, box-shadow 0.3s ease',
+                        cursor: 'default',
+                      }
+                    : {
+                        fontFamily: "'Cinzel', serif",
+                        fontSize: '0.65rem',
+                        letterSpacing: '0.15em',
+                        textTransform: 'uppercase',
+                        padding: '6px 14px',
+                        background:
+                          'linear-gradient(135deg, rgba(36,50,71,0.92) 0%, rgba(36,50,71,0.85) 100%)',
+                        color: '#e7ddcc',
+                        border: '1px solid rgba(201,169,79,0.35)',
+                        boxShadow:
+                          '0 2px 8px rgba(36,50,71,0.15), inset 0 1px 0 rgba(255,255,255,0.05)',
+                        backdropFilter: 'blur(4px)',
+                        transition: 'transform 0.3s ease, box-shadow 0.3s ease',
+                        cursor: 'default',
+                      }
+                }
+                onMouseEnter={(e) => {
+                  (e.currentTarget as HTMLSpanElement).style.transform = 'scale(1.05)';
+                  (e.currentTarget as HTMLSpanElement).style.boxShadow = isVitrine
+                    ? '0 6px 20px rgba(36,50,71,0.4), inset 0 1px 0 rgba(201,169,79,0.3)'
+                    : '0 4px 12px rgba(36,50,71,0.25), inset 0 1px 0 rgba(255,255,255,0.08)';
+                }}
+                onMouseLeave={(e) => {
+                  (e.currentTarget as HTMLSpanElement).style.transform = 'scale(1)';
+                  (e.currentTarget as HTMLSpanElement).style.boxShadow = isVitrine
+                    ? '0 4px 16px rgba(36,50,71,0.3), inset 0 1px 0 rgba(201,169,79,0.2)'
+                    : '0 2px 8px rgba(36,50,71,0.15), inset 0 1px 0 rgba(255,255,255,0.05)';
+                }}
+              >
+                {isVitrine ? 'Masterpiece' : 'New'}
+              </span>
+            </div>
+          )}
+          {isVitrine && (
+            <div
+              className="absolute top-4 left-4 md:top-6 md:left-6"
+              style={{ animation: 'fadeSlideIn 0.6s ease-out 0.2s both' }}
+            >
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  fontFamily: "'Amiri', serif",
+                  fontSize: '0.7rem',
+                  fontWeight: 700,
+                  letterSpacing: '0.03em',
+                  padding: '7px 14px',
+                  background: 'linear-gradient(135deg, rgba(45,90,61,0.95) 0%, rgba(36,66,44,0.92) 100%)',
+                  color: '#e7ddcc',
+                  border: '1px solid rgba(201,169,79,0.45)',
+                  borderRadius: '999px',
+                  boxShadow: '0 3px 12px rgba(45,90,61,0.25), inset 0 1px 0 rgba(231,221,204,0.1)',
+                  backdropFilter: 'blur(4px)',
+                  transition: 'transform 0.3s ease, box-shadow 0.3s ease',
+                  cursor: 'default',
+                }}
+                onMouseEnter={(e) => {
+                  (e.currentTarget as HTMLSpanElement).style.transform = 'scale(1.05)';
+                  (e.currentTarget as HTMLSpanElement).style.boxShadow = '0 5px 16px rgba(45,90,61,0.35), inset 0 1px 0 rgba(231,221,204,0.15)';
+                }}
+                onMouseLeave={(e) => {
+                  (e.currentTarget as HTMLSpanElement).style.transform = 'scale(1)';
+                  (e.currentTarget as HTMLSpanElement).style.boxShadow = '0 3px 12px rgba(45,90,61,0.25), inset 0 1px 0 rgba(231,221,204,0.1)';
+                }}
+              >
+                <svg
+                  width="13"
+                  height="13"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                  style={{ color: '#c9a94f', flexShrink: 0 }}
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8l1 12a2 2 0 002 2h8a2 2 0 002-2l1-12" />
+                </svg>
+                شحن مجاني
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div
+          className={`flex flex-col gap-6 ${isReversed ? 'md:col-start-1 md:row-start-1' : ''}`}
+          dir="rtl"
+        >
+          <div>
+            <p
+              className="text-xs tracking-widest uppercase text-[#243247] mb-3 opacity-50"
+              style={{ fontFamily: "'Cinzel', serif", letterSpacing: '0.25em' }}
+            >
+              ORZI 1998
+            </p>
+            <h3
+              className={`text-4xl md:text-5xl font-bold text-[#243247] ${
+                isVitrine ? 'md:text-6xl' : ''
+              } mb-2`}
+              style={{ fontFamily: "'Cinzel', serif" }}
+            >
+              {product.name}
+            </h3>
+            <div
+              className={`mb-6 ${isVitrine ? 'w-16' : 'w-10'} h-px`}
+              style={{
+                background: isVitrine
+                  ? 'linear-gradient(90deg, #c9a94f 0%, rgba(201,169,79,0.2) 100%)'
+                  : '#243247',
+                opacity: isVitrine ? 1 : 0.3,
+              }}
+            />
+          </div>
+
+          <p
+            className={`text-lg text-[#243247] opacity-70 leading-relaxed ${
+              isVitrine ? 'md:text-xl md:leading-loose' : ''
+            }`}
+            style={{ fontFamily: "'Amiri', serif" }}
+          >
+            {product.descriptionAr}
+          </p>
+
+          <div className="space-y-3 py-6 border-t border-b border-[#243247] border-opacity-10">
+            <div className="flex justify-between text-sm" style={{ fontFamily: "'Amiri', serif" }}>
+              <span className="text-[#243247] opacity-50">الخامة</span>
+              <span className="text-[#243247] opacity-80">{product.specs.materialAr}</span>
+            </div>
+            <div className="flex justify-between text-sm" style={{ fontFamily: "'Amiri', serif" }}>
+              <span className="text-[#243247] opacity-50">اللون</span>
+              <span className="text-[#243247] opacity-80">{product.specs.colorAr}</span>
+            </div>
+            <div className="flex justify-between text-sm" style={{ fontFamily: "'Amiri', serif" }}>
+              <span className="text-[#243247] opacity-50">المقاس</span>
+              <span className="text-[#243247] opacity-80">{product.specs.sizeAr}</span>
+            </div>
+            <div className="flex justify-between text-sm" style={{ fontFamily: "'Amiri', serif" }}>
+              <span className="text-[#243247] opacity-50">السعر</span>
+              <span className="text-[#243247]" style={{ opacity: 0.9, fontWeight: 500 }}>{product.price} جنيه</span>
+            </div>
+          </div>
+
+          <div className="flex gap-3 flex-wrap">
+            {product.images.map((img, i) => (
+              <button
+                key={i}
+                onClick={() => handleThumb(i)}
+                className="w-16 h-16 overflow-hidden flex-shrink-0 transition-all duration-300"
+                style={{
+                  borderRadius: '2px',
+                  border:
+                    i === activeImage
+                      ? isVitrine
+                        ? '2px solid #c9a94f'
+                        : '2px solid #243247'
+                      : '2px solid rgba(36,50,71,0.12)',
+                  outline: 'none',
+                  cursor: 'pointer',
+                  ...(isVitrine && i === activeImage
+                    ? {
+                        boxShadow:
+                          '0 0 0 1px rgba(201,169,79,0.3), 0 2px 8px rgba(201,169,79,0.15)',
+                      }
+                    : {}),
+                }}
+              >
+                <img src={img} alt="" className="w-full h-full object-cover" />
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex justify-center mt-12">
+        <button
+          onClick={handleAddToCart}
+          className="inline-block"
+          style={{
+            fontFamily: "'Amiri', serif",
+            letterSpacing: '0.08em',
+            fontSize: '1rem',
+            padding: '14px 48px',
+            background: added ? '#2d5a3d' : '#243247',
+            color: '#e7ddcc',
+            border: 'none',
+            borderRadius: '4px',
+            fontWeight: 600,
+            boxShadow: added
+              ? '0 2px 12px rgba(45,90,61,0.25)'
+              : '0 2px 12px rgba(36,50,71,0.15)',
+            transition: 'transform 0.3s ease, box-shadow 0.3s ease, background 0.3s ease',
+            cursor: 'pointer',
+            minWidth: '220px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '8px',
+          }}
+          onMouseEnter={(e) => {
+            if (!added) {
+              (e.currentTarget as HTMLButtonElement).style.transform = 'translateY(-3px)';
+              (e.currentTarget as HTMLButtonElement).style.boxShadow = '0 6px 24px rgba(36,50,71,0.25)';
+              (e.currentTarget as HTMLButtonElement).style.background = '#1a2b3c';
+            }
+          }}
+          onMouseLeave={(e) => {
+            if (!added) {
+              (e.currentTarget as HTMLButtonElement).style.transform = 'translateY(0)';
+              (e.currentTarget as HTMLButtonElement).style.boxShadow = '0 2px 12px rgba(36,50,71,0.15)';
+              (e.currentTarget as HTMLButtonElement).style.background = '#243247';
+            }
+          }}
+        >
+          {added ? 'تمت الإضافة ✔' : 'أضف إلى السلة'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Sticky Cart Bar ---------- */
+
+function CartBar({ items }: { items: CartItem[] }) {
+  const { count, total } = getCartTotals(items);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    if (count > 0) {
+      setVisible(true);
+    } else {
+      setVisible(false);
+    }
+  }, [count]);
+
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        bottom: 0,
+        left: 0,
+        right: 0,
+        zIndex: 9000,
+        transform: visible ? 'translateY(0)' : 'translateY(100%)',
+        opacity: visible ? 1 : 0,
+        transition: 'transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease',
+        pointerEvents: visible ? 'auto' : 'none',
+      }}
+    >
+      <div
+        style={{
+          background: 'rgba(36, 50, 71, 0.82)',
+          backdropFilter: 'blur(16px)',
+          WebkitBackdropFilter: 'blur(16px)',
+          borderTop: '1px solid rgba(231, 221, 204, 0.15)',
+          boxShadow: '0 -4px 24px rgba(0, 0, 0, 0.12)',
+          padding: '14px 24px',
+        }}
+        dir="rtl"
+      >
+        <div
+          className="max-w-6xl mx-auto flex items-center justify-between gap-4"
+        >
+          {/* Right: Cart icon + count */}
+          <div className="flex items-center gap-3 flex-shrink-0">
+            <div style={{ position: 'relative' }}>
+              <svg
+                className="w-6 h-6"
+                fill="none"
+                stroke="#e7ddcc"
+                viewBox="0 0 24 24"
+                style={{ opacity: 0.9 }}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={1.5}
+                  d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"
+                />
+              </svg>
+              <span
+                style={{
+                  position: 'absolute',
+                  top: '-8px',
+                  left: '-8px',
+                  background: '#e7ddcc',
+                  color: '#243247',
+                  fontSize: '0.7rem',
+                  fontWeight: 700,
+                  minWidth: '18px',
+                  height: '18px',
+                  borderRadius: '9px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: '0 5px',
+                  fontFamily: "'Cinzel', serif",
+                }}
+              >
+                {count}
+              </span>
+            </div>
+            <span
+              className="hidden sm:inline"
+              style={{
+                fontFamily: "'Amiri', serif",
+                color: '#e7ddcc',
+                fontSize: '0.9rem',
+                opacity: 0.75,
+                letterSpacing: '0.03em',
+              }}
+            >
+              السلة
+            </span>
+          </div>
+
+          {/* Center: Total price */}
+          <div className="flex flex-col items-center flex-1 min-w-0">
+            <span
+              style={{
+                fontFamily: "'Cinzel', serif",
+                color: '#e7ddcc',
+                opacity: 0.5,
+                fontSize: '0.65rem',
+                letterSpacing: '0.2em',
+                textTransform: 'uppercase',
+              }}
+            >
+              Total
+            </span>
+            <span
+              style={{
+                fontFamily: "'Amiri', serif",
+                color: '#e7ddcc',
+                fontSize: '1.1rem',
+                fontWeight: 700,
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {total.toLocaleString('en-US')} جنيه
+            </span>
+          </div>
+
+          {/* Left: CTA */}
+          <a
+            href="/order-bracelets.html"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex-shrink-0"
+            style={{
+              fontFamily: "'Amiri', serif",
+              fontSize: '0.9rem',
+              fontWeight: 600,
+              letterSpacing: '0.05em',
+              padding: '12px 28px',
+              background: '#e7ddcc',
+              color: '#243247',
+              border: 'none',
+              borderRadius: '4px',
+              cursor: 'pointer',
+              textDecoration: 'none',
+              transition: 'transform 0.3s ease, box-shadow 0.3s ease',
+              display: 'inline-block',
+              boxShadow: '0 2px 10px rgba(0,0,0,0.15)',
+            }}
+            onMouseEnter={(e) => {
+              (e.currentTarget as HTMLAnchorElement).style.transform = 'translateY(-2px)';
+              (e.currentTarget as HTMLAnchorElement).style.boxShadow = '0 6px 20px rgba(0,0,0,0.25)';
+            }}
+            onMouseLeave={(e) => {
+              (e.currentTarget as HTMLAnchorElement).style.transform = 'translateY(0)';
+              (e.currentTarget as HTMLAnchorElement).style.boxShadow = '0 2px 10px rgba(0,0,0,0.15)';
+            }}
+          >
+            إتمام الطلب
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Highlights Header ---------- */
+
+const reviewsStory: StoryGroup = {
+  id: 'reviews',
+  title: 'آراء',
+  slides: [
+    { image: '/rev1.webp' },
+    { image: '/rev2.webp' },
+    { image: '/rev3.webp' },
+    { image: '/rev4.webp' },
+    { image: '/rev5.webp' },
+    { image: '/rev6.webp' },
+    { image: '/rev7.webp' },
+    { image: '/rev8.webp' },
+    { image: '/rev9.webp' },
+    { image: '/rev10.webp' },
+    { image: '/rev11.webp' },
+    { image: '/rev12.webp' },
+  ],
+};
+
+interface HeaderCircleProps {
+  icon: LucideIcon;
+  label: string;
+  onClick: () => void;
+}
+
+function HeaderCircle({ icon: Icon, label, onClick }: HeaderCircleProps) {
+  return (
+    <button
+      onClick={onClick}
+      className="flex flex-col items-center gap-1.5 group"
+      style={{ background: 'transparent', border: 'none', cursor: 'pointer' }}
+    >
+      <div className="p-1">
+        <div
+          className="relative rounded-full transition-all duration-300 group-hover:scale-105"
+          style={{
+            width: '60px',
+            height: '60px',
+            padding: '2px',
+            background: '#243247',
+            border: '1.5px solid #e7ddcc',
+            boxShadow: '0 2px 12px rgba(36, 50, 71, 0.12)',
+          }}
+        >
+          <div
+            className="w-full h-full rounded-full flex items-center justify-center transition-all duration-300"
+            style={{
+              background: '#243247',
+              border: '1px solid rgba(231, 221, 204, 0.2)',
+            }}
+          >
+            <Icon
+              size={18}
+              className="transition-transform duration-300 group-hover:scale-110"
+              style={{ color: '#e7ddcc', opacity: 0.9 }}
+            />
+          </div>
+          <div
+            className="absolute inset-0 rounded-full opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+            style={{ boxShadow: '0 0 16px rgba(231, 221, 204, 0.25), 0 0 32px rgba(36, 50, 71, 0.08)' }}
+          />
+        </div>
+      </div>
+      <span
+        className="text-[0.7rem] sm:text-xs font-semibold transition-all duration-300 group-hover:opacity-100"
+        style={{ fontFamily: "'Amiri', serif", color: '#243247', opacity: 0.6, letterSpacing: '0.03em' }}
+      >
+        {label}
+      </span>
+    </button>
+  );
+}
+
+/* ---------- Main Page ---------- */
+
+export default function BraceletsPage() {
+  const collectionRef = useRef<HTMLDivElement>(null);
+  const bracelets = products
+    .filter((p) => p.collection === 'bracelets')
+    .sort((a, b) => {
+      if (a.name === 'AURELIA') return -1;
+      if (b.name === 'AURELIA') return 1;
+      return 0;
+    });
+  const [cartItems, setCartItems] = useState<CartItem[]>([]);
+  const [storyModalOpen, setStoryModalOpen] = useState(false);
+
+  useEffect(() => {
+    setCartItems(loadCart());
+  }, []);
+
+  const handleAddToCart = useCallback((product: Product) => {
+    if (typeof window !== 'undefined' && window.fbq) {
+      window.fbq('track', 'AddToCart', {
+        content_ids: [product.id],
+        content_type: 'product',
+        content_name: product.name,
+        currency: 'EGP',
+        value: product.price,
+      });
+    }
+    if (typeof window !== 'undefined' && window.ttq) {
+      window.ttq.track('AddToCart', {
+        content_id: product.id,
+        content_name: product.name,
+        content_type: 'product',
+        currency: 'EGP',
+        value: product.price,
+      });
+    }
+    setCartItems((prev) => {
+      const existing = prev.find((item) => item.id === product.id);
+      let updated: CartItem[];
+      if (existing) {
+        updated = prev.map((item) =>
+          item.id === product.id
+            ? { ...item, quantity: item.quantity + 1 }
+            : item
+        );
+      } else {
+        updated = [
+          ...prev,
+          {
+            id: product.id,
+            name: product.name,
+            price: product.price,
+            image: product.image,
+            quantity: 1,
+          },
+        ];
+      }
+      saveCart(updated);
+      return updated;
+    });
+  }, []);
+
+  return (
+    <div
+      className="min-h-screen"
+      style={{
+        fontFamily: "'Amiri', serif",
+        background: 'rgba(240, 235, 224, 0.85)',
+      }}
+      dir="rtl"
+    >
+      {/* MINIMAL NAV HEADER */}
+      <header style={{ paddingTop: '3rem' }}>
+        <div className="max-w-6xl mx-auto px-4 py-2.5 flex items-center justify-center gap-12">
+          <HeaderCircle
+            icon={Home}
+            label="أُورزي ١٩٩٨"
+            onClick={() => { window.location.href = '/'; }}
+          />
+          <HeaderCircle
+            icon={Star}
+            label="آراء"
+            onClick={() => setStoryModalOpen(true)}
+          />
+        </div>
+      </header>
+
+      {/* COLLECTION SHOWCASE */}
+      <section ref={collectionRef} className="py-16 md:py-24">
+        <div className="max-w-6xl mx-auto px-6 md:px-12">
+          <div className="text-center mb-20">
+            <p
+              className="text-xs tracking-widest uppercase text-[#243247] mb-4 opacity-50"
+              style={{ fontFamily: "'Cinzel', serif", letterSpacing: '0.25em' }}
+            >
+              ORZI - Heritage Bracelets
+            </p>
+            <h2
+              className="text-4xl md:text-5xl font-bold text-[#243247]"
+              style={{ fontFamily: "'amiri', serif" }}
+            >
+              التشكيلة الكاملة
+            </h2>
+            <div className="w-16 h-px bg-[#243247] opacity-30 mx-auto mt-6" />
+          </div>
+
+          <div className="space-y-28 md:space-y-36">
+            {bracelets.map((product, index) => (
+              <BraceletSection
+                key={product.id}
+                product={product}
+                index={index}
+                onAddToCart={handleAddToCart}
+              />
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* STORY SECTION */}
+      <section className="py-24 md:py-32 relative overflow-hidden">
+        <div
+          className="absolute inset-0"
+          style={{
+            background: 'radial-gradient(ellipse at 70% 50%, rgba(36,50,71,0.04) 0%, transparent 60%)',
+          }}
+        />
+        <div className="relative z-10 max-w-3xl mx-auto px-6 md:px-12 text-center">
+          <p
+            className="text-xs tracking-widest uppercase text-[#243247] mb-6 opacity-50"
+            style={{ fontFamily: "'Cinzel', serif", letterSpacing: '0.25em' }}
+          >
+            Craftsmanship
+          </p>
+          <h2
+            className="text-4xl md:text-5xl font-bold text-[#243247] mb-12"
+            style={{ fontFamily: "'Amiri', serif", lineHeight: '1.7' }}
+          >
+            وُلِدت من التِراث،<br />صُنِعت للهوية
+          </h2>
+          <div className="w-16 h-px bg-[#243247] opacity-20 mx-auto mb-12" />
+          <div
+            className="space-y-8 text-lg text-[#243247] opacity-65 leading-loose font-light"
+            style={{ fontFamily: "'Amiri', serif" }}
+          >
+            <p>
+              كل إسورة من تشكيلة ORZI تحمل فلسفة واحدة — أن الأناقة الحقيقية لا تُصرَخ، بل تُشعر.
+            </p>
+            <p>
+              نستلهم من حقبة كان فيها الحضور هادئاً لكنه لا يُنسى، والتفاصيل بسيطة لكنها تترك أثراً دائماً.
+            </p>
+            <p>
+              نحاس مصقول، طلاء مدروس، ومقاس قابل للتعديل — لأن كل معصم يستحق ما يناسبه تماماً.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* FOOTER */}
+      <footer className="bg-[#243247] text-white py-12 md:py-16 border-t border-[#e7ddcc] border-opacity-10">
+        <div className="max-w-6xl mx-auto px-4">
+          <div className="text-center mb-10">
+            <h4 className="text-lg font-bold mb-4" style={{ fontFamily: "'Amiri', serif" }}>
+              تواصل معنا
+            </h4>
+            <div className="flex gap-4 justify-center">
+              <a
+                href="https://www.tiktok.com/@orzi.eg"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-10 h-10 bg-[#e7ddcc] text-[#243247] rounded-full flex items-center justify-center hover:scale-110 transition-transform"
+                aria-label="TikTok"
+              >
+                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z" />
+                </svg>
+              </a>
+              <a
+                href="https://www.instagram.com/orzi.eg"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-10 h-10 bg-[#e7ddcc] text-[#243247] rounded-full flex items-center justify-center hover:scale-110 transition-transform"
+                aria-label="Instagram"
+              >
+                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z" />
+                </svg>
+              </a>
+              <a
+                href="https://www.facebook.com/orzieg/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-10 h-10 bg-[#e7ddcc] text-[#243247] rounded-full flex items-center justify-center hover:scale-110 transition-transform"
+                aria-label="Facebook"
+              >
+                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
+                </svg>
+              </a>
+              <a
+                href="https://www.pinterest.com/orzi1998"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-10 h-10 bg-[#e7ddcc] text-[#243247] rounded-full flex items-center justify-center hover:scale-110 transition-transform"
+                aria-label="Pinterest"
+              >
+                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M12.017 0C5.396 0 .029 5.367.029 11.987c0 5.079 3.158 9.417 7.618 11.162-.105-.949-.199-2.403.041-3.439.219-.937 1.406-5.957 1.406-5.957s-.359-.72-.359-1.781c0-1.663.967-2.911 2.168-2.911 1.024 0 1.518.769 1.518 1.688 0 1.029-.653 2.567-.992 3.992-.285 1.193.6 2.165 1.775 2.165 2.128 0 3.768-2.245 3.768-5.487 0-2.861-2.063-4.869-5.008-4.869-3.41 0-5.409 2.562-5.409 5.199 0 1.033.394 2.143.889 2.741.099.12.112.225.085.345-.09.375-.293 1.199-.334 1.363-.053.225-.172.271-.401.165-1.495-.69-2.433-2.878-2.433-4.646 0-3.776 2.748-7.252 7.92-7.252 4.158 0 7.392 2.967 7.392 6.923 0 4.135-2.607 7.462-6.233 7.462-1.214 0-2.354-.629-2.758-1.379l-.749 2.848c-.269 1.045-1.004 2.352-1.498 3.146 1.123.345 2.306.535 3.55.535 6.607 0 11.985-5.365 11.985-11.987C23.97 5.39 18.592.026 11.985.026L12.017 0z" />
+                </svg>
+              </a>
+            </div>
+          </div>
+
+          <div className="border-t border-gray-700 pt-8 text-center text-sm text-gray-400">
+            <p style={{ fontFamily: "'Cinzel', serif" }}>© {new Date().getFullYear()} Orzi-1998.</p>
+            <p className="mt-2" style={{ fontFamily: "'Amiri', serif" }}>.خالد. راقٍ. أصيل</p>
+          </div>
+        </div>
+      </footer>
+      <WhatsAppButton />
+      <CartBar items={cartItems} />
+
+      <StoryModal
+        stories={[reviewsStory]}
+        initialStoryIndex={0}
+        isOpen={storyModalOpen}
+        onClose={() => setStoryModalOpen(false)}
+      />
+    </div>
+  );
+}

@@ -833,6 +833,51 @@ fbq('track', 'PageView');
         text-align: center;
       }
 
+      .form-input.field--error,
+      .form-select.field--error,
+      .form-textarea.field--error {
+        border-color: #c44;
+        box-shadow: 0 0 0 3px rgba(196, 68, 68, 0.12);
+        background: #ffffff;
+      }
+
+      .form-error-banner {
+        display: none;
+        background: #243247;
+        color: #e7ddcc;
+        border-right: 3px solid #c9a94f;
+        border-radius: 10px;
+        padding: 16px 20px;
+        margin-top: 24px;
+        font-family: 'Amiri', serif;
+        font-size: 15px;
+        line-height: 1.8;
+        box-shadow: 0 4px 16px rgba(36, 50, 71, 0.18);
+      }
+
+      .form-error-banner strong {
+        font-weight: 700;
+      }
+
+      .form-error-banner ul {
+        list-style: none;
+        margin: 8px 0 0;
+        padding: 0;
+      }
+
+      .form-error-banner li {
+        padding: 3px 0;
+        opacity: 0.92;
+      }
+
+      .form-error-banner li::before {
+        content: '\25C6';
+        color: #c9a94f;
+        font-size: 9px;
+        margin-left: 10px;
+        vertical-align: middle;
+      }
+
       .submit-button {
         width: 100%;
         padding: 16px 32px;
@@ -1654,7 +1699,7 @@ fbq('track', 'PageView');
 
           <!-- Form area (hidden when cart is empty) -->
           <div id="formArea" style="display: none;">
-            <form id="orderForm">
+            <form id="orderForm" novalidate>
               <div class="divider"></div>
 
               <h3 class="section-title">معلومات التوصيل</h3>
@@ -1702,6 +1747,7 @@ fbq('track', 'PageView');
                   class="form-input"
                   placeholder="01xxxxxxxxx"
                 />
+                <div id="altPhoneError" class="error-message"></div>
               </div>
 
               <div class="form-group">
@@ -1951,6 +1997,8 @@ fbq('track', 'PageView');
                   </div>
                 </div>
               </div>
+
+              <div id="formErrorBanner" class="form-error-banner" role="alert" aria-live="assertive"></div>
 
               <button type="submit" id="submitBtn" class="submit-button">
                 أكمل طلبك الآن
@@ -2432,56 +2480,158 @@ fbq('track', 'PageView');
         if (cb) cb();
       }
 
+      var formErrorBanner = document.getElementById('formErrorBanner');
+
+      /* Normalizes Egyptian mobile numbers to the 01xxxxxxxxx form:
+         strips spaces/dashes and non-digits, converts 0020 / 20 country
+         code formats, drops Arabic-Indic digit variants. */
+      function normalizeEgyptianPhone(raw) {
+        var s = (raw || '')
+          .replace(/[\u0660-\u0669]/g, function(d) { return String(d.charCodeAt(0) - 0x0660); })
+          .replace(/[\u06F0-\u06F9]/g, function(d) { return String(d.charCodeAt(0) - 0x06F0); });
+        s = s.replace(/[\s\-().]/g, '');
+        var digits = s.replace(/\D/g, '');
+        var hadCountryCode = false;
+        if (digits.indexOf('0020') === 0) {
+          digits = digits.slice(4);
+          hadCountryCode = true;
+        } else if (digits.indexOf('20') === 0) {
+          digits = digits.slice(2);
+          hadCountryCode = true;
+        }
+        if (hadCountryCode && digits.length === 10 && digits.charAt(0) === '1') {
+          digits = '0' + digits;
+        }
+        return digits;
+      }
+
+      function setFieldError(fieldId, message) {
+        var field = document.getElementById(fieldId);
+        var errorEl = document.getElementById(fieldId + 'Error');
+        if (errorEl) errorEl.textContent = message || '';
+        if (field) {
+          if (message) {
+            field.classList.add('field--error');
+            field.setAttribute('aria-invalid', 'true');
+          } else {
+            field.classList.remove('field--error');
+            field.removeAttribute('aria-invalid');
+          }
+        }
+      }
+
+      function hideErrorBanner() {
+        if (formErrorBanner) {
+          formErrorBanner.style.display = 'none';
+          formErrorBanner.innerHTML = '';
+        }
+      }
+
+      function showFormErrorBanner(lines, extraHtml) {
+        if (!formErrorBanner) return;
+        var html = '<strong>يرجى تصحيح الحقول التالية قبل إكمال الطلب:</strong><ul>';
+        lines.forEach(function(line) {
+          html += '<li>' + line + '</li>';
+        });
+        html += '</ul>' + (extraHtml || '');
+        formErrorBanner.innerHTML = html;
+        formErrorBanner.style.display = 'block';
+      }
+
       function validateForm() {
         var isValid = true;
+        var bannerLines = [];
+        var firstInvalidField = null;
 
-        document.querySelectorAll('.error-message').forEach(function(el) { el.textContent = ''; });
+        ['name', 'phone', 'altPhone', 'email', 'governorate', 'area', 'street'].forEach(function(id) {
+          setFieldError(id, '');
+        });
+        hideErrorBanner();
 
         var name = document.getElementById('name').value.trim();
         if (!name) {
-          showError('nameError', 'الاسم مطلوب');
+          setFieldError('name', 'الاسم مطلوب');
+          bannerLines.push('الاسم مطلوب');
+          firstInvalidField = firstInvalidField || document.getElementById('name');
           isValid = false;
         }
 
-        var phone = document.getElementById('phone').value.trim();
+        var phoneRaw = document.getElementById('phone').value;
+        var phone = normalizeEgyptianPhone(phoneRaw);
         if (!phone) {
-          showError('phoneError', 'رقم الهاتف مطلوب');
+          setFieldError('phone', 'رقم الهاتف مطلوب');
+          bannerLines.push('رقم الهاتف مطلوب');
+          firstInvalidField = firstInvalidField || document.getElementById('phone');
           isValid = false;
-        } else if (!/^01\d{9}$/.test(phone)) {
-          showError('phoneError', 'رقم الهاتف يجب أن يكون 11 رقم ويبدأ بـ 01');
+        } else if (!/^01[0125]\d{8}$/.test(phone)) {
+          setFieldError('phone', 'رقم الهاتف يجب أن يكون 11 رقم ويبدأ بـ 01 (مثال: 01012345678)');
+          bannerLines.push('رقم الهاتف غير صحيح \u2014 يُقبل فقط رقما مصريا يبدأ بـ 010 أو 011 أو 012 أو 015 وعدده 11 رقما');
+          firstInvalidField = firstInvalidField || document.getElementById('phone');
           isValid = false;
+        } else if (phone !== phoneRaw.trim()) {
+          document.getElementById('phone').value = phone;
+        }
+
+        var altPhoneRaw = document.getElementById('altPhone').value;
+        var altPhone = normalizeEgyptianPhone(altPhoneRaw);
+        if (altPhone && !/^01[0125]\d{8}$/.test(altPhone)) {
+          setFieldError('altPhone', 'رقم الهاتف البديل يجب أن يبدأ بـ 01 وعدده 11 رقما (أو اتركه فارغاً)');
+          bannerLines.push('رقم الهاتف البديل غير صحيح \u2014 يُقبل فقط رقما مصريا يبدأ بـ 010 أو 011 أو 012 أو 015 وعدده 11 رقما');
+          firstInvalidField = firstInvalidField || document.getElementById('altPhone');
+          isValid = false;
+        } else if (altPhone && altPhone !== altPhoneRaw.trim()) {
+          document.getElementById('altPhone').value = altPhone;
         }
 
         var email = document.getElementById('email').value.trim();
         if (!email) {
-          showError('emailError', 'البريد الإلكتروني مطلوب');
+          setFieldError('email', 'البريد الإلكتروني مطلوب');
+          bannerLines.push('البريد الإلكتروني مطلوب');
+          firstInvalidField = firstInvalidField || document.getElementById('email');
           isValid = false;
         } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-          showError('emailError', 'يرجى إدخال بريد إلكتروني صحيح');
+          setFieldError('email', 'يرجى إدخال بريد إلكتروني صحيح');
+          bannerLines.push('البريد الإلكتروني غير صحيح');
+          firstInvalidField = firstInvalidField || document.getElementById('email');
           isValid = false;
         }
 
         var governorate = document.getElementById('governorate').value;
         if (!governorate) {
-          showError('governorateError', 'المحافظة مطلوبة');
+          setFieldError('governorate', 'المحافظة مطلوبة');
+          bannerLines.push('المحافظة مطلوبة');
+          firstInvalidField = firstInvalidField || document.getElementById('governorate');
           isValid = false;
         }
 
         var area = document.getElementById('area').value;
         if (!area) {
-          showError('areaError', 'المنطقة مطلوبة');
+          setFieldError('area', 'المنطقة مطلوبة');
+          bannerLines.push('المنطقة مطلوبة');
+          firstInvalidField = firstInvalidField || document.getElementById('area');
           isValid = false;
         }
 
         var street = document.getElementById('street').value.trim();
         if (!street) {
-          showError('streetError', 'العنوان مطلوب');
+          setFieldError('street', 'العنوان مطلوب');
+          bannerLines.push('العنوان بالتفصيل مطلوب');
+          firstInvalidField = firstInvalidField || document.getElementById('street');
           isValid = false;
         }
 
         var items = loadCart();
         if (items.length === 0) {
+          bannerLines.push('سلة المشتريات فارغة \u2014 اختر قطعة أولاً');
           isValid = false;
+        }
+
+        if (!isValid && firstInvalidField) {
+          firstInvalidField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          setTimeout(function() { firstInvalidField.focus({ preventScroll: true }); }, 350);
+        }
+        if (!isValid) {
+          showFormErrorBanner(bannerLines);
         }
 
         return isValid;
@@ -2534,6 +2684,7 @@ fbq('track', 'PageView');
 
         submitBtn.disabled = true;
         submitBtn.textContent = 'جاري الإرسال...';
+        hideErrorBanner();
 
         var items = loadCart();
         var subtotal = calcSubtotal(items);
@@ -2696,7 +2847,7 @@ fbq('track', 'PageView');
           selectPaymentMethod('cod');
           renderCart();
         } catch (error) {
-          modal.classList.add('active');
+          showFormErrorBanner(['حدث خطأ أثناء إرسال الطلب، يرجى المحاولة مرة أخرى.']);
         } finally {
           submitBtn.disabled = false;
           submitBtn.textContent = 'أكمل طلبك الآن';
@@ -2784,11 +2935,17 @@ fbq('track', 'PageView');
         }
       }
 
-      ['name', 'phone', 'email', 'area', 'street', 'governorate'].forEach(function(fieldId) {
+      ['name', 'phone', 'altPhone', 'email', 'area', 'street', 'governorate'].forEach(function(fieldId) {
         var el = document.getElementById(fieldId);
         if (el) {
-          el.addEventListener('input', function() {
+          var eventType = el.tagName === 'SELECT' ? 'change' : 'input';
+          el.addEventListener(eventType, function() {
             clearError(fieldId + 'Error');
+            setFieldError(fieldId, '');
+            if (formErrorBanner && formErrorBanner.style.display === 'block') {
+              var hasVisibleErrors = document.querySelector('.field--error');
+              if (!hasVisibleErrors) hideErrorBanner();
+            }
           });
         }
       });

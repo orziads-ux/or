@@ -84,7 +84,7 @@ export const products: Product[] = [
     name: 'KAÏRO',
     nameAr: 'كايرو - تصميم مميز',
     slug: 'kairo-bracelet',
-    price: 525,
+    price: 625,
     collection: 'bracelets',
     image: '/kairo.webp',
     images: ['/kairo.webp', '/kairo1.webp', '/package.webp'],
